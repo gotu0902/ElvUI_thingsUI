@@ -186,6 +186,12 @@ local function Root(key, seed)
     return db[key]
 end
 
+-- a spec this game has: Forever skips the retail specs in a pack, and the other way round
+local function SpecHere(specKey)
+    if not ns.FOREVER then return true end
+    return ns.SpecMeta and ns.SpecMeta(tonumber(specKey)) ~= nil or false
+end
+
 local function SpecLabel(specKey)
     local m = ns.SpecMeta and ns.SpecMeta(tonumber(specKey))
     if not m then return "Spec " .. tostring(specKey) end
@@ -405,6 +411,7 @@ COLL.specialBars = {
         local out = {}
         for specKey, s in pairs(imp.specs or {}) do
             local nb, ni = 0, 0
+            if not SpecHere(specKey) then s = {} end
             for _, d in pairs(s.bars or {})  do if type(d) == "table" and d.spellID then nb = nb + 1 end end
             for _, d in pairs(s.icons or {}) do if type(d) == "table" and d.spellID then ni = ni + 1 end end
             if nb + ni > 0 then
@@ -433,7 +440,8 @@ COLL.specialBars = {
             local exists = cur.specs[specKey] ~= nil
             local it = sel.items and sel.items["s" .. specKey]
             local doIt
-            if sel.mode == "add" then doIt = not exists
+            if not SpecHere(specKey) then doIt = false
+            elseif sel.mode == "add" then doIt = not exists
             elseif it and it.include then doIt = true end
             if doIt then cur.specs[specKey] = DeepCopy(s) end
         end
@@ -549,8 +557,10 @@ function M.PackDiff(data)
             elseif c == "specialBars" then
                 local mine = (db.specialBars and db.specialBars.specs) or {}
                 for specKey, s in pairs((data.specialBars and data.specialBars.specs) or {}) do
-                    list[#list + 1] = { id = "s" .. specKey, ident = "s:" .. specKey, label = SpecLabel(specKey),
-                        pack = M.Print(s, SPEC_SKIP), cur = M.Print(mine[specKey], SPEC_SKIP) }
+                    if SpecHere(specKey) then
+                        list[#list + 1] = { id = "s" .. specKey, ident = "s:" .. specKey, label = SpecLabel(specKey),
+                            pack = M.Print(s, SPEC_SKIP), cur = M.Print(mine[specKey], SPEC_SKIP) }
+                    end
                 end
             elseif c == "specialStyles" then
                 local mine = db.specialStyles or {}

@@ -1245,6 +1245,15 @@ ev:SetScript("OnEvent", function(_, event)
             lane.ghost:SetUnit(want)
             if lane.ghost.UpdateAllAuras then lane.ghost:UpdateAllAuras() end
         end
+        for _, p in pairs(lane.pins or {}) do
+            if p.unit == want then
+                if not (ns.CustomGroups and ns.CustomGroups.testMode) then
+                    p.c:SetShown((p.on and SideVisOK(p.unit, p.harm, p.harm)) and true or false)
+                end
+                p.c:SetUnit(want)
+                if p.c.UpdateAllAuras then p.c:UpdateAllAuras() end
+            end
+        end
     end
 end)
 

@@ -1,4 +1,10 @@
 # Changelog
+## 4.2.2
+### WoW Forever
+- The retail pack no longer offers its updates here (its Aura Bars and Icons belong to retail specs), and importing one leaves retail specs out
+### Fixes
+- Aura Combo Bars: debuffs on your target update when you change target, instead of staying lit from the last one
+- Aura Icons set to Always in a group: target debuffs follow a target change too
 ## 4.2.1
 ### WoW Forever
 - Spell ranks: anything set on one rank (Aura Icons/Bars, Groups, Aura Collections, Timers, Kick Tracker, Spell Editor) counts every rank

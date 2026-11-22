@@ -7,6 +7,7 @@
 	<Script file="Details_Profile.lua"/>
 	<Script file="Platynator_Profile.lua"/>
 	<Script file="Res1080p.lua"/>
+	<Script file="ForeverPack.lua"/>
 	<Script file="BigWigs.lua"/>
 	<Script file="CooldownManager.lua"/>
 	<Script file="Install.lua"/>

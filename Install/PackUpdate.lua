@@ -15,7 +15,15 @@ local function Store()
 end
 
 local function Res() return ns.Setup and ns.Setup.Res and ns.Setup.Res() or "1440p" end
-local function PackStr(key, res) return ns.InstallString(key .. "_PLUGIN", res) end
+-- Forever is told only about a Forever pack: the retail one is keyed to retail specs and spells
+local function PackStr(key, res)
+    if ns.FOREVER then
+        local s = ns.InstallStrings and ns.InstallStrings[key .. "_PLUGIN_FV"]
+        s = s and strtrim(s)
+        return (s and s ~= "") and s or nil
+    end
+    return ns.InstallString(key .. "_PLUGIN", res)
+end
 
 local function Prints(diff)
     local out = {}

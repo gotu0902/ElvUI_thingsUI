@@ -1362,6 +1362,7 @@ end)
 
 -- ------------------------------------------------------------------ events
 
+local TARGET_SIDES = { "ct", "tt" }
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -1372,8 +1373,14 @@ ev:SetScript("OnEvent", function(_, event)
         local ok = TargetOK()
         for _, st in pairs(state) do
             for _, ss in ipairs(st.segs) do
-                if ss.ct and ss.ct._tuiUnit == "target" then ss.ct:SetShown(ok) end
-                if ss.tt and ss.tt._tuiUnit == "target" then ss.tt:SetShown(ok) end
+                for _, f in ipairs(TARGET_SIDES) do
+                    local c = ss[f]
+                    if c and c._tuiUnit == "target" then
+                        c:SetShown(ok)
+                        c:SetUnit("target")
+                        if c.UpdateAllAuras then c:UpdateAllAuras() end
+                    end
+                end
             end
         end
         dirty = true

@@ -14,6 +14,12 @@ end
 local RES_BOUND = { NHT_PROFILE = true, FHT_PROFILE = true, NHT_PLUGIN = true, FHT_PLUGIN = true }
 function ns.InstallString(key, res)
     local strs = ns.InstallStrings or {}
+    -- Forever: its own string (ForeverPack.lua) when there is one
+    if ns.FOREVER then
+        local fv = strs[key .. "_FV"]
+        fv = fv and strtrim(fv)
+        if fv and fv ~= "" then return fv end
+    end
     if RES_BOUND[key] and res and res ~= "1440p" then key = key .. "_" .. res:upper() end
     local s = strs[key]
     s = s and strtrim(s)
