@@ -1122,9 +1122,12 @@ function A.Sync(group, frame)
     lane.pureHarmful, lane.hasHarmful = Flags(mainEntries)
     lane.pureHarmfulT, lane.hasHarmfulT = Flags(altEntries)
 
+    -- a button showing a secret aura refuses restyles: redo the whole sync after combat
+    local blocked = false
     for button in pairs(lane.regions) do
-        if not pcall(StyleButton, button, group, lane) then pendingSync = true end
+        if not pcall(StyleButton, button, group, lane) then blocked = true end
     end
+    if blocked then pendingSync = true; lane._syncSig = nil end
     lane.container:SetShown(LaneVisOK(lane))
     if cT then cT:SetShown(split and LaneVisOKT(lane) or false) end
     PinsVis(lane)
