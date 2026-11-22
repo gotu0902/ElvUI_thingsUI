@@ -72,8 +72,17 @@ local function CornerOffsets(frame, corner)
     return E:Round(fx - rx), E:Round(fy - ry)
 end
 
-local pinning, pendingRegen = false, false
+local pinning, pendingRegen, relayoutRegen = false, false, false
 local pinned = {}
+
+-- ElvUI lays a group out before it resizes the frames: re-run the layout with the new size
+local function Relayout(header)
+    if not (header and header.groups) then return end
+    if InCombatLockdown() then relayoutRegen = true; return end
+    for _, g in ipairs(header.groups) do
+        if g:IsVisible() then g:SetAttribute("startingIndex", g:GetAttribute("startingIndex")) end
+    end
+end
 
 local function Pin(group)
     local corner = GA.CornerFor(group)
@@ -118,6 +127,7 @@ local function Hook()
     hooked = true
     -- ElvUI re-anchors the header every time it configures the group
     hooksecurefunc(uf, "CreateAndUpdateHeaderGroup", function(_, group)
+        Relayout(uf[group])
         if GA.CornerFor(group) then Pin(group) end
     end)
     -- drag, nudge and every other save: keep it in the pinned corner
@@ -148,6 +158,11 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:SetScript("OnEvent", function()
+    if relayoutRegen then
+        relayoutRegen = false
+        local uf = UF()
+        for _, header in pairs(uf and uf.headers or {}) do Relayout(header) end
+    end
     if pendingRegen then
         pendingRegen = false
         GA.Apply()

@@ -5,6 +5,7 @@
 ### Fixes
 - Aura Combo Bars: debuffs on your target update when you change target, instead of staying lit from the last one
 - Aura Icons set to Always in a group: target debuffs follow a target change too
+- Party and raid frames sit right after swapping to a profile with another frame size, no toggling Display Frames or reloading
 ## 4.2.1
 ### WoW Forever
 - Spell ranks: anything set on one rank (Aura Icons/Bars, Groups, Aura Collections, Timers, Kick Tracker, Spell Editor) counts every rank
