@@ -7,6 +7,7 @@
 - Aura Icons set to Always in a group: target debuffs follow a target change too
 - Party and raid frames sit right after swapping to a profile with another frame size
 - Groups: aura icons that couldn't take a new size or border in combat get it once combat ends
+- Blizzard's proc art (the glow by your character) no longer hides the borders of Cooldown Manager and group icons
 ## 4.2.1
 ### WoW Forever
 - Spell ranks: anything set on one rank (Aura Icons/Bars, Groups, Aura Collections, Timers, Kick Tracker, Spell Editor) counts every rank

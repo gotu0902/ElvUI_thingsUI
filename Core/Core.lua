@@ -571,3 +571,6 @@ ns.SlashCommand("prof", function(arg)
         bossFrame > 0 and (" | last boss %.3f of %.1f (%.0f fps)"):format(
             P.GetOverallMetric(M.EncounterAverageTime), bossFrame, 1000 / bossFrame) or ""))
 end)
+
+-- Blizzard's proc art shares MEDIUM level 1-2 with the borders behind CDM and group icons
+if _G.SpellActivationOverlayFrame then _G.SpellActivationOverlayFrame:SetFrameStrata("LOW") end
