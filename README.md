@@ -1,6 +1,6 @@
 # ElvUI_thingsUI
 
-![Version](https://img.shields.io/badge/version-4.2.1-green)
+![Version](https://img.shields.io/badge/version-4.2.2-green)
 
 ## Modules
 - **Aura Bars** - put a tracked buff or debuff on its own movable bar, anchor it anywhere, or drop it in Groups - Bars or the Bar Setup.
