@@ -651,7 +651,7 @@ function M.ChildMatches(c, ids)
     local sid, base = M.ChildSpell(c)
     if (sid and ids[sid]) or (base and ids[base]) then return true end
     local info = c.cooldownInfo
-    for _, l in ipairs((info and info.linkedSpellIDs) or {}) do
+    for _, l in ipairs((info and info.linkedSpellIDs) or H.EMPTY) do
         local p = PlainID(l)
         if p and ids[p] then return true end
     end

@@ -4,6 +4,9 @@ ns.CDHelpers = ns.CDHelpers or {}
 local H = ns.CDHelpers
 
 local C_Spell, C_Item = C_Spell, C_Item
+-- read-only stand-in for a missing list (no table per call)
+local EMPTY = {}
+H.EMPTY = EMPTY
 
 local function IsSecret(v)
     if issecretvalue and issecretvalue(v) then return true end
@@ -141,7 +144,7 @@ function H.CastID(id)
     local hit = castCache[id]
     if hit ~= nil then return hit end
     local best = false
-    for _, r in ipairs(ns.SpellRanks(id) or {}) do
+    for _, r in ipairs(ns.SpellRanks(id) or EMPTY) do
         if Known(r) then best = r end
     end
     if not best and Known(id) then best = id end
@@ -185,7 +188,7 @@ function H.CastLook(id)
     if not id then return nil end
     local ids = LookIDs()
     if ids[id] then return ids[id] end
-    for _, r in ipairs(ns.SpellRanks(id) or {}) do
+    for _, r in ipairs(ns.SpellRanks(id) or EMPTY) do
         if ids[r] then return ids[r] end
     end
 end

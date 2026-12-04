@@ -102,8 +102,31 @@ end
 
 local SCOPE_ORDER = { "global", "class", "spec" }
 
+local function ByRank(x, y)
+    if x.rank ~= y.rank then return x.rank < y.rank end
+    return x.key < y.key
+end
+
+-- a group's Aura Icons as key, db pairs: the layout pass's index, else a walk over all of them
+local function HeldIcons(group, SB, out)
+    local held = ns.CustomGroups.PassIcons and ns.CustomGroups.PassIcons(group.id)
+    if held then return held end
+    for i = 1, SB.GetIconCount() do
+        local key = "icon" .. i
+        local idb = SB.GetIconDB(key)
+        if idb and idb.customGroup == group.id then
+            out[#out + 1] = key
+            out[#out + 1] = idb
+        end
+    end
+    return out
+end
+
+-- read-only: one layout pass shares it between Sync, ShownSets and previews
 function A.Entries(group)
     if not group then return {} end
+    local memo = ns.CustomGroups.PassEntries and ns.CustomGroups.PassEntries()
+    if memo and memo[group.id] then return memo[group.id] end
     local out = {}
 
     local order = group.scopeOrder or SCOPE_ORDER
@@ -133,9 +156,9 @@ function A.Entries(group)
         for i, s in ipairs(order) do
             if s == "spec" then siSpec = i break end
         end
-        for i = 1, SB.GetIconCount() do
-            local ikey = "icon" .. i
-            local idb = SB.GetIconDB(ikey)
+        local held = HeldIcons(group, SB, {})
+        for h = 1, #held, 2 do
+            local ikey, idb = held[h], held[h + 1]
             if idb and idb.enabled and idb.spellID and idb.customGroup == group.id and not idb.totemTimer
                 and not idb.showMissing then
                 local spells = (ns.SpecialAura and ns.SpecialAura.ExpandSpellIDs
@@ -165,10 +188,8 @@ function A.Entries(group)
         end
     end
 
-    table.sort(out, function(x, y)
-        if x.rank ~= y.rank then return x.rank < y.rank end
-        return x.key < y.key
-    end)
+    table.sort(out, ByRank)
+    if memo then memo[group.id] = out end
     return out
 end
 
@@ -187,8 +208,9 @@ function A.HasSets(group)
     end
     local SB = ns.SpecialBars
     if SB and SB.GetIconCount and SB.GetIconDB then
-        for i = 1, SB.GetIconCount() do
-            local idb = SB.GetIconDB("icon" .. i)
+        local held = HeldIcons(group, SB, {})
+        for h = 2, #held, 2 do
+            local idb = held[h]
             if idb and idb.enabled and idb.spellID and idb.customGroup == group.id and not idb.totemTimer
                 and not idb.showMissing then
                 return true
@@ -815,14 +837,17 @@ function A.Sync(group, frame)
         return
     end
 
-    local entries = A.Entries(group)
+    local all = A.Entries(group)
     WatchSides()
-    local pins
-    for i = #entries, 1, -1 do
-        if entries[i].def.pin then
+    local entries, pins = {}, nil
+    for i = #all, 1, -1 do
+        if all[i].def.pin then
             pins = pins or {}
-            pins[#pins + 1] = table.remove(entries, i)
+            pins[#pins + 1] = all[i]
         end
+    end
+    for i = 1, #all do
+        if not all[i].def.pin then entries[#entries + 1] = all[i] end
     end
     if #entries == 0 and not pins then
         local lane = lanes[group.id]

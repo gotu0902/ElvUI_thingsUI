@@ -119,11 +119,28 @@ function M.Refresh()
     end
 end
 
+-- a repaint only updates the buttons; one that should come or go gets the full pass
+function M.Repaint()
+    if not (ns.Timers and ns.TimersRender) then return end
+    local now = GetTime()
+    local preview = (E and E.ConfigurationMode) or (ns.CustomGroups and ns.CustomGroups.testMode)
+    for _, timer in ipairs(ns.Timers.GetTimers()) do
+        if timer.destination == "standalone" and ns.Timers.IsActive(timer) then
+            local st = state[timer.id]
+            if not (st and st.container) then return M.Refresh() end
+            local show = preview or ((timer.showIdle or ns.TimersRender.TimerActive(timer, now))
+                and ns.Visibility.Shown(timer.visibility))
+            if (show and true or false) ~= st.container:IsShown() then return M.Refresh() end
+            if show then ns.TimersRender.Update(st.btn, timer) end
+        end
+    end
+end
+
 if ns.Timers and ns.Timers.AddHostRefresh then
     ns.Timers.AddHostRefresh(M.Refresh)
 end
 if ns.Timers and ns.Timers.AddHostRepaint then
-    ns.Timers.AddHostRepaint(M.Refresh)
+    ns.Timers.AddHostRepaint(M.Repaint)
 end
 
 if ns.TimersRender and ns.TimersRender.RegisterGlowHost then

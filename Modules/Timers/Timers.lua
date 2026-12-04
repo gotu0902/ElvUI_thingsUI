@@ -29,6 +29,9 @@ local function FireRepaint()
     for i = 1, #hostRepainters do hostRepainters[i]() end
 end
 
+-- any timer on (the last Rebuild): cooldown events have nothing to repaint without one
+local anyTimer = false
+
 local function DB()
     return E.db and E.db.thingsUI and E.db.thingsUI.timers
 end
@@ -353,9 +356,11 @@ function M.Rebuild()
     wipe(durationCache)
     wipe(trackedItems)
     wipe(auraTimers)
+    anyTimer = false
     local watch
     for _, timer in ipairs(M.GetTimers()) do
         if M.IsActive(timer) then
+            anyTimer = true
             if M.IsAuraTimer(timer) then
                 local ids = {}
                 watch = watch or {}
@@ -460,7 +465,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, spellID)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if a1 and trackedItems[a1] then FireHosts() end
     elseif event == "SPELL_UPDATE_COOLDOWN" then
-        if not a1 or triggerMap[a1] then QueueCDRepaint() end
+        if anyTimer and (not a1 or triggerMap[a1]) then QueueCDRepaint() end
     elseif event == "BAG_UPDATE_COOLDOWN" then
         if next(trackedItems) then QueueCDRepaint() end
     else

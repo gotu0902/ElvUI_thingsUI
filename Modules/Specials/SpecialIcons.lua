@@ -15,6 +15,7 @@ local overOf = {}
 -- Only When Missing icons (standalone or in a row): shown while their aura is down
 local missingOf = {}
 local anyGroupedMissing, anyGroupedAt
+local groupedMissingKeys = {}
 local missingUp = {}
 local lastGroupedSig
 local overRow = setmetatable({}, { __mode = "k" })
@@ -99,9 +100,12 @@ function SB.GetInlineIconsFor(viewer)
     return out
 end
 
--- every aura a special icon or bar shows: the CDM buff copy is a duplicate
+-- every aura a special icon or bar shows: the CDM buff copy is a duplicate (read-only, kept per settings pass)
+local auraSet, auraSetPass
 function SB.AuraSet()
+    if auraSet and auraSetPass == SB.settingsPass then return auraSet end
     local set = {}
+    auraSet, auraSetPass = set, SB.settingsPass
     local SA = ns.SpecialAura
     -- totem / no-aura ones too: Blizzard's buff row follows totems (Summon Darkglare)
     local function add(db)
@@ -153,10 +157,20 @@ local function VisibleNow(db)
     return ns.Visibility.Shown(db.visibility)
 end
 
+-- icons Visibility can show or hide (the walk over all of them once per settings pass)
+local visKeys, visKeysPass = {}, nil
 function SB.RefreshIconVisibility()
     local changed = false
-    for i = 1, (SB.GetIconCount and SB.GetIconCount() or 0) do
-        local key = "icon" .. i
+    if visKeysPass ~= SB.settingsPass then
+        visKeysPass = SB.settingsPass
+        wipe(visKeys)
+        for i = 1, (SB.GetIconCount and SB.GetIconCount() or 0) do
+            local key = "icon" .. i
+            local db = SB.GetIconDB(key)
+            if db and db.enabled and db.spellID and not db.showMissing then visKeys[#visKeys + 1] = key end
+        end
+    end
+    for _, key in ipairs(visKeys) do
         local db = SB.GetIconDB(key)
         local wrapper = _G["TUI_SpecialIcon_" .. key]
         local g = db and db.customGroup and ns.CustomGroups and ns.CustomGroups.GroupByID
@@ -728,8 +742,9 @@ function SB.RefreshMissing()
     if rows then QueueRowCheck() end
     -- grouped ones are slots in their group's grid: re-lay it when one flips
     local sig = {}
-    for i = 1, (SB.GetIconCount and SB.GetIconCount() or 0) do
-        local d = SB.GetIconDB("icon" .. i)
+    if not SB.AnyGroupedMissing() then wipe(groupedMissingKeys) end
+    for _, key in ipairs(groupedMissingKeys) do
+        local d = SB.GetIconDB(key)
         if d and d.enabled and d.showMissing and d.customGroup and d.spellID then
             sig[#sig + 1] = d.spellID .. (SB.MissingUp(d) and "+" or "-")
                 .. (ns.Visibility.Shown(d.visibility) and "v" or "h")
@@ -747,11 +762,16 @@ end
 function SB.AnyGroupedMissing()
     local now = GetTime()
     if anyGroupedMissing ~= nil and now - anyGroupedAt < 1 then return anyGroupedMissing end
-    anyGroupedMissing, anyGroupedAt = false, now
+    anyGroupedAt = now
+    wipe(groupedMissingKeys)
     for i = 1, (SB.GetIconCount and SB.GetIconCount() or 0) do
-        local d = SB.GetIconDB("icon" .. i)
-        if d and d.enabled and d.showMissing and d.customGroup then anyGroupedMissing = true break end
+        local key = "icon" .. i
+        local d = SB.GetIconDB(key)
+        if d and d.enabled and d.showMissing and d.customGroup then
+            groupedMissingKeys[#groupedMissingKeys + 1] = key
+        end
     end
+    anyGroupedMissing = #groupedMissingKeys > 0
     return anyGroupedMissing
 end
 function SB.ResetGroupedMissing() anyGroupedMissing = nil end

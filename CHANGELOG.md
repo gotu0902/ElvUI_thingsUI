@@ -1,4 +1,8 @@
 # Changelog
+## 4.2.3
+### Performance
+- Groups redo their layout with about a tenth of the work (each tracked cast, totem or cooldown rule in combat), no longer when the raid roster changes, and for timers or totems only when a group shows one
+- Timers do nothing on cooldown updates when you have none, and standalone timers no longer re-place their icon on every cooldown change
 ## 4.2.2
 ### WoW Forever
 - The retail pack no longer offers its updates here (its Aura Bars and Icons belong to retail specs), and importing one leaves retail specs out

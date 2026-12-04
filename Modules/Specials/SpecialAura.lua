@@ -799,6 +799,8 @@ ev:SetScript("OnEvent", function(_, event)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        -- combat guesses go: lists built on them rebuild
+        if next(provisional) and SB.settingsPass then SB.settingsPass = SB.settingsPass + 1 end
         for id in pairs(provisional) do expandCache[id] = nil end
         wipe(provisional)
         if not pending then return end

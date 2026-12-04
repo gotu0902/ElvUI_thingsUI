@@ -423,6 +423,14 @@ local function UpdateTrinketIcon(btn)
 end
 
 local function FindTotemIconDB(sid, groupID)
+    local held = groupID and M.PassIcons(groupID)
+    if held then
+        for h = 2, #held, 2 do
+            local idb = held[h]
+            if idb.totemTimer and idb.spellID == sid then return idb end
+        end
+        return nil
+    end
     local SBm = ns.SpecialBars
     if not (SBm and SBm.GetIconCount and SBm.GetIconDB) then return nil end
     for i = 1, SBm.GetIconCount() do
@@ -433,15 +441,26 @@ local function FindTotemIconDB(sid, groupID)
     end
 end
 
+local function MissingMatch(d, sid, always)
+    return d and d.spellID == sid and ((always and d.groupAlways) or (not always and d.showMissing)) and true or false
+end
+
 -- an Only When Missing or Always aura: just its icon (Always: grey, the aura draws on top)
 local function UpdateMissingIcon(btn)
     local sid = btn._id
     local always = btn._type == "always"
-    local SBm = ns.SpecialBars
     local idb
-    for i = 1, ((SBm and SBm.GetIconCount and SBm.GetIconCount()) or 0) do
-        local d = SBm.GetIconDB("icon" .. i)
-        if d and d.spellID == sid and ((always and d.groupAlways) or (not always and d.showMissing)) then idb = d break end
+    local held = btn._group and M.PassIcons(btn._group.id)
+    if held then
+        for h = 2, #held, 2 do
+            if MissingMatch(held[h], sid, always) then idb = held[h] break end
+        end
+    else
+        local SBm = ns.SpecialBars
+        for i = 1, ((SBm and SBm.GetIconCount and SBm.GetIconCount()) or 0) do
+            local d = SBm.GetIconDB("icon" .. i)
+            if MissingMatch(d, sid, always) then idb = d break end
+        end
     end
     if btn.icon then
         local tex = (idb and idb.customIcon) or (C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(sid))
@@ -889,6 +908,46 @@ local function PlayerKnowsSpell(id)
     return (base and base ~= 0 and base ~= id and IsPlayerSpell(base)) or false
 end
 
+-- one ApplyAll pass reads the Aura Icons once: per group, its icons as key, db pairs
+local passAt, passIcons, passEntries
+local NO_ICONS = {}
+-- a totem Aura Icon sits in a group (the last pass saw one): totem changes re-lay the groups
+local groupsHoldTotems = false
+local function BeginPass()
+    passAt, passIcons, passEntries = GetTime(), {}, {}
+    groupsHoldTotems = false
+    local SB = ns.SpecialBars
+    if not (SB and SB.GetIconCount and SB.GetIconDB) then return end
+    for i = 1, SB.GetIconCount() do
+        local key = "icon" .. i
+        local idb = SB.GetIconDB(key)
+        local g = idb and idb.customGroup
+        if g ~= nil then
+            local list = passIcons[g]
+            if not list then list = {}; passIcons[g] = list end
+            list[#list + 1] = key
+            list[#list + 1] = idb
+            if idb.totemTimer and idb.enabled then groupsHoldTotems = true end
+        end
+    end
+end
+local function EndPass() passAt, passIcons, passEntries = nil, nil, nil end
+
+-- inside a pass (same frame): a group's Aura Icons, and a memo for its aura entries; nil outside
+function M.PassIcons(gid)
+    if not passIcons or passAt ~= GetTime() then return nil end
+    return passIcons[gid] or NO_ICONS
+end
+function M.PassEntries()
+    if not passEntries or passAt ~= GetTime() then return nil end
+    return passEntries
+end
+
+local function ByLayoutIndex(a, b)
+    if a.li == b.li then return tostring(a.id) < tostring(b.id) end
+    return a.li < b.li
+end
+
 local _seen = {}
 local function TimerInScope(t, scope)
     local s = t.groupScope or "global"
@@ -960,8 +1019,11 @@ local function CollectScopeInto(group, scope, root, shown)
 
     if scope == "spec" and ns.SpecialBars and ns.SpecialBars.GetIconCount and ns.SpecialBars.GetIconDB then
         local SBm = ns.SpecialBars
-        for i = 1, SBm.GetIconCount() do
-            local idb = SBm.GetIconDB("icon" .. i)
+        local held = M.PassIcons(group.id)
+        local n = held and #held / 2 or SBm.GetIconCount()
+        for i = 1, n do
+            local idb
+            if held then idb = held[i * 2] else idb = SBm.GetIconDB("icon" .. i) end
             if idb and idb.enabled and idb.spellID and idb.customGroup == group.id and idb.totemTimer then
                 if ns.Timers and ns.Timers.RegisterTotemSpell then ns.Timers.RegisterTotemSpell(idb.spellID) end
                 local active = ns.Timers and ns.Timers.GetTotemState and ns.Timers.GetTotemState(idb.spellID)
@@ -1002,10 +1064,7 @@ local function CollectScopeInto(group, scope, root, shown)
             end
         end
     end
-    table.sort(list, function(a, b)
-        if a.li == b.li then return tostring(a.id) < tostring(b.id) end
-        return a.li < b.li
-    end)
+    table.sort(list, ByLayoutIndex)
     for _, e in ipairs(list) do
         shown[#shown + 1] = { kind = e.kind, id = e.id }
     end
@@ -1272,8 +1331,9 @@ local function ApplyGroup(group, force)
 end
 
 -- what the enabled groups show on this character: their CDM copies are duplicates
-function M.ShownSets()
-    local spells, trinkets, auras = {}, {}, {}
+local shownCache
+local function BuildShownSets(keepAuras)
+    local spells, trinkets = {}, {}
     for _, gs in pairs(groupState) do
         if gs._applied and gs.shown then
             for _, e in ipairs(gs.shown) do
@@ -1282,6 +1342,8 @@ function M.ShownSets()
             end
         end
     end
+    if keepAuras and shownCache then return spells, trinkets, shownCache.auras end
+    local auras = {}
     local AL = ns.AuraLane
     if AL and AL.Entries then
         for _, g in ipairs(GetGroups()) do
@@ -1299,9 +1361,24 @@ function M.ShownSets()
     return spells, trinkets, auras
 end
 
+local function Copy(t)
+    local o = {}
+    for k, v in pairs(t) do o[k] = v end
+    return o
+end
+
+-- the last layout pass's answer, copied: callers add their own to it
+function M.ShownSets()
+    if not shownCache then return BuildShownSets(false) end
+    return Copy(shownCache.spells), Copy(shownCache.trinkets), Copy(shownCache.auras)
+end
+
 local lastShownSig
-local function NotifyShownChanged()
-    local spells, trinkets, auras = M.ShownSets()
+local function NotifyShownChanged(force)
+    -- in combat no setting or spec can change unless forced: the aura half stays
+    local spells, trinkets, auras = BuildShownSets(InCombatLockdown() and not force)
+    shownCache = shownCache or {}
+    shownCache.spells, shownCache.trinkets, shownCache.auras = spells, trinkets, auras
     local keys = {}
     for id in pairs(spells) do keys[#keys + 1] = "s" .. id end
     for slot in pairs(trinkets) do keys[#keys + 1] = "t" .. slot end
@@ -1315,6 +1392,7 @@ local function NotifyShownChanged()
 end
 
 local function ApplyAll(force)
+    BeginPass()
     local groups = GetGroups()
     local live = {}
     for _, g in ipairs(groups) do live[g.id] = true end
@@ -1327,7 +1405,8 @@ local function ApplyAll(force)
         end
     end
     for _, g in ipairs(groups) do ApplyGroup(g, force) end
-    NotifyShownChanged()
+    NotifyShownChanged(force)
+    EndPass()
     if ns.MoverSync and ns.MoverSync.Queue then ns.MoverSync.Queue() end
 end
 
@@ -1347,8 +1426,22 @@ end
 M.QueueLayout = QueueLayout
 ns.Visibility.OnChange(function() QueueLayout(false) end)
 
+-- a timer cast lays the groups out again only when a timer lands in one
+local function GroupHostsTimer()
+    for _, t in ipairs(ns.Timers.GetTimers()) do
+        if type(t.destination) == "number" then return true end
+    end
+    return false
+end
+
+local hostedTimer = false
 if ns.Timers and ns.Timers.AddHostRefresh then
-    ns.Timers.AddHostRefresh(function() QueueLayout(false) end)
+    -- also once after the last one left, so its icon goes
+    ns.Timers.AddHostRefresh(function()
+        local hosts = GroupHostsTimer()
+        if hosts or hostedTimer then QueueLayout(false) end
+        hostedTimer = hosts
+    end)
 end
 
 if ns.Timers and ns.Timers.AddHostRepaint then
@@ -1377,7 +1470,7 @@ if ns.Timers and ns.Timers.AddHostRepaint then
 end
 
 if ns.Timers and ns.Timers.AddTotemCallback then
-    ns.Timers.AddTotemCallback(function() if QueueLayout then QueueLayout(false) end end)
+    ns.Timers.AddTotemCallback(function() if groupsHoldTotems and QueueLayout then QueueLayout(false) end end)
 end
 
 if ns.TimersRender and ns.TimersRender.RegisterGlowHost then
@@ -1686,11 +1779,10 @@ ev:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 ev:RegisterEvent("SPELL_UPDATE_CHARGES")
 ev:RegisterEvent("BAG_UPDATE_COOLDOWN")
 ev:RegisterEvent("BAG_UPDATE_DELAYED")
-ev:RegisterEvent("GROUP_ROSTER_UPDATE")
 ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
         QueueLayout()
-    elseif event == "BAG_UPDATE_DELAYED" or event == "SPELLS_CHANGED" or event == "GROUP_ROSTER_UPDATE" then
+    elseif event == "BAG_UPDATE_DELAYED" or event == "SPELLS_CHANGED" then
         QueueLayout(false)
     elseif event == "SPELL_UPDATE_COOLDOWN" then
         if arg1 then RefreshSpellThrottled(arg1) end

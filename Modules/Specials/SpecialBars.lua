@@ -800,6 +800,9 @@ local function UpdateBarSlot(barKey)
     end
 end
 
+-- the Aura Icons with a totem timer, as of the last settings pass
+local totemIconKeys, totemIconsPass = {}, nil
+
 -- a tracked cast or totem change: only the slots that show one, ticks alone just repaint
 function SB.OnTotemChange()
     if not (E.db.thingsUI and E.db.thingsUI.specialBars) then return end
@@ -821,8 +824,16 @@ function SB.OnTotemChange()
     end
     local updateIcon = SB.UpdateIconSlot
     if not updateIcon then return end
-    for i = 1, (SB.GetIconCount and SB.GetIconCount() or 0) do
-        local key = "icon" .. i
+    if totemIconsPass ~= SB.settingsPass then
+        totemIconsPass = SB.settingsPass
+        wipe(totemIconKeys)
+        for i = 1, (SB.GetIconCount and SB.GetIconCount() or 0) do
+            local key = "icon" .. i
+            local db = SB.GetIconDB(key)
+            if db and db.totemTimer then totemIconKeys[#totemIconKeys + 1] = key end
+        end
+    end
+    for _, key in ipairs(totemIconKeys) do
         local db = SB.GetIconDB(key)
         if db and db.enabled and db.spellID and db.totemTimer then updateIcon(key) end
     end

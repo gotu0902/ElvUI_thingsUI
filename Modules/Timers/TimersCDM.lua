@@ -18,11 +18,12 @@ local function EnsureButton(timer)
     return btn
 end
 
+local sig = {}
 function M.Refresh()
     if not (ns.Timers and ns.TimersRender) then return end
     wipe(listFor.essential)
     wipe(listFor.utility)
-    local sig = {}
+    wipe(sig)
     for _, timer in ipairs(ns.Timers.GetTimers()) do
         local key = timer.destination
         if ns.Timers.IsActive(timer) and (key == "essential" or key == "utility") then

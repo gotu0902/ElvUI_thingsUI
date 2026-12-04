@@ -123,8 +123,12 @@ function TUI:QueueSpecialBarsUpdate()
     C_Timer.After(0, _queuedUpdateCallback)
 end
 
+-- bumped on every settings pass: lists read off the Aura Icon/Bar settings key their cache on it
+SB.settingsPass = SB.settingsPass or 0
+
 function TUI:UpdateSpecialBars()
     if not (E.db.thingsUI and E.db.thingsUI.specialBars) then return end
+    SB.settingsPass = SB.settingsPass + 1
     HookCDMWindow()
     if SB.ResetGroupedMissing then SB.ResetGroupedMissing() end
     if not InCombatLockdown() then RefreshKnownSpells() end
