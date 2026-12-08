@@ -157,7 +157,7 @@ function M.SetPreview(on)
 end
 
 local function StyleChild(child, t)
-    if not child then return end
+    if not child or H.FrameLocked(child) then return end
     child._tuiTextSpell = ns.CDMIcons and ns.CDMIcons.ChildSpell and ns.CDMIcons.ChildSpell(child) or nil
     t = SpellText(child, t)
     local prev = child._tuiTextConfig
@@ -226,7 +226,7 @@ end
 M.StyleChild = StyleChild
 
 local function ReassertCountText(_, text)
-    if not text or not text.GetParent then return end
+    if not text or not text.GetParent or H.CDMLocked() then return end
     local child = text:GetParent()
     for _ = 1, 2 do
         if not child then return end
@@ -339,6 +339,8 @@ end
 function TUI:UpdateCDMText()
     M.RefreshAll()
 end
+
+H.OnCDMUnlock(M.QueueRefresh)
 
 local boot = CreateFrame("Frame")
 boot:RegisterEvent("PLAYER_ENTERING_WORLD")

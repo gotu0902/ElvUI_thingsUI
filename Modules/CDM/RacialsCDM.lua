@@ -35,7 +35,10 @@ local function SyntheticTimer(spellID)
     return t
 end
 
+local lastDynamic = "essential"
 local function ResolveDynamic()
+    -- the row frames take no calls while cooldowns are secret: keep the last answer
+    if ns.CDHelpers.CDMLocked(false) then return lastDynamic end
     local ev = _G.EssentialCooldownViewer
     local hidden = ns.CDMIcons and ns.CDMIcons.IsPassiveHidden
     local count = 0
@@ -48,7 +51,8 @@ local function ResolveDynamic()
         end
     end
     local threshold = (DB() and DB().dynamicThreshold) or 8
-    return (count >= threshold) and "utility" or "essential"
+    lastDynamic = (count >= threshold) and "utility" or "essential"
+    return lastDynamic
 end
 
 local function HasRacial(spellID)

@@ -331,6 +331,23 @@ local function SetCharges(v)
     for k = 1, math.min(currentMaxCharges, #slots) do slots[k].bar:SetValue(v) end
 end
 
+-- 12.2: a bar takes no untagged secret, so the count comes from the plain flags (exact up to 2)
+local lastPlainCharges
+local function ChargesToShow(info)
+    local c = info.currentCharges
+    if ns.CDHelpers.BarTakes(c) then
+        if not (issecretvalue and issecretvalue(c)) then lastPlainCharges = c end
+        return c
+    end
+    local mx = currentMaxCharges
+    if not info.isActive then return mx end
+    if mx <= 1 then return 0 end
+    local CI = ns.CDMIcons
+    if CI and CI.OnRealCD and CI.OnRealCD(currentSpellID) then return 0 end
+    if mx == 2 then return 1 end
+    return math.min(math.max(lastPlainCharges or 1, 1), mx - 1)
+end
+
 local function ApplyChargeLayout()
     if not currentSpellID or currentMaxCharges <= 0 then
         HideSlots()
@@ -620,7 +637,7 @@ end
 local function UpdateSingle(info)
     local CI = ns.CDMIcons
     local onCD = CI and CI.OnRealCD and CI.OnRealCD(currentSpellID)
-    if info then SetCharges(info.currentCharges)
+    if info then SetCharges(ChargesToShow(info))
     elseif onCD ~= nil then SetCharges(onCD and 0 or 1) end
     local dur = onCD ~= false and C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(currentSpellID)
     if dur then
@@ -649,7 +666,7 @@ local function _UpdateChargeStateInner()
         return
     end
 
-    SetCharges(info.currentCharges)
+    SetCharges(ChargesToShow(info))
 
     local durationObj = C_Spell.GetSpellChargeDuration and C_Spell.GetSpellChargeDuration(currentSpellID)
     local active = info.isActive

@@ -19,6 +19,7 @@ local HookBuffBarEditMode
 
 local NotSecret = ns.CDHelpers.NotSecret
 local ChildrenInto = ns.CDHelpers.ChildrenInto
+local CDMLocked = ns.CDHelpers.CDMLocked
 local scanKids, procKids = {}, {}
 
 -- bumped on anything that changes a bar's inner layout; bars re-lay only on a new stamp
@@ -318,7 +319,7 @@ local function ApplyAuraBorderHide(childFrame)
         hookedAuraBorders[b] = true
         hooksecurefunc(b, "UpdateFromAuraData", function(self)
             local cdm = E.db.thingsUI and E.db.thingsUI.cdmIcons
-            if cdm and cdm.hideAuraBorder then self:SetAlpha(0) end
+            if cdm and cdm.hideAuraBorder and not CDMLocked(true) then self:SetAlpha(0) end
         end)
     end
     local cdm = E.db.thingsUI and E.db.thingsUI.cdmIcons
@@ -342,6 +343,8 @@ end
 local function ProcessUpdate()
     if not BuffBarCooldownViewer then return end
     if not E.db.thingsUI then return end
+    -- the bars take no calls while auras are secret; the unlock runs this again
+    if CDMLocked(true) then return end
 
     ScanAndHookBuffChildren()
     if HookBuffBarEditMode then HookBuffBarEditMode() end
@@ -532,3 +535,10 @@ end
 ns.BuffBars = ns.BuffBars or {}
 ns.BuffBars.MarkDirty = MarkDirty
 ns.BuffBars.ProcessUpdate = ProcessUpdate
+
+ns.CDHelpers.OnCDMUnlock(function()
+    if not isEnabled then return end
+    wipe(skinnedBars)
+    InvalidateBarLayouts()
+    MarkDirty()
+end)

@@ -21,7 +21,16 @@ local function Lib()
     return LCG
 end
 
+-- 12.2: the frame locks with its row, Blizzard's alert on it whenever auras are secret
+local function GlowLocked(frame)
+    local H = ns.CDHelpers
+    return H.FrameLocked(frame) or H.CDMLocked(true)
+end
+
 local function ManagedChild(frame)
+    -- a CDM frame names its viewer in a field: no call into a frame that may be locked
+    local v = frame.viewerFrame
+    if v then return VIEWERS[v:GetName() or ""] or false end
     local p = frame
     for _ = 1, 3 do
         p = p.GetParent and p:GetParent()
@@ -104,6 +113,8 @@ local function OnShowAlert(_, frame)
     local st = state[frame]
     if not st then st = {} state[frame] = st end
     st.proc = true
+    -- a locked frame shows Blizzard's own alert; the unlock puts ours on
+    if GlowLocked(frame) then return end
     local o = Override(frame)
     if o and o.glow == "never" then
         -- the proc stays dark; HideFX gives the native alert back
@@ -121,6 +132,7 @@ local function OnHideAlert(_, frame)
     local st = state[frame]
     if not st then return end
     st.proc = nil
+    if GlowLocked(frame) then return end
     -- an Always glow outlives the proc
     if st.always then
         if st.nativeAlert then st.nativeAlert:SetAlpha(1); st.nativeAlert = nil end
@@ -134,10 +146,11 @@ local preview = false
 -- Always glow from the Spell Editor, re-checked on every CDM layout pass; while the
 -- options preview runs, a spell with its own glow color shows it too
 function ns.CDMGlow.Sync(frame)
+    if GlowLocked(frame) then return end
     local g = DB()
     local o = Override(frame)
     -- a buff only glows While Shown; its own color alone previews nothing
-    local buff = frame:GetParent() == _G.BuffIconCooldownViewer
+    local buff = (frame.viewerFrame or frame:GetParent()) == _G.BuffIconCooldownViewer
     local want = g and g.enabled and o
         and (o.glow == "always" or (preview and not buff and o.glow ~= "never" and o.glowColor ~= nil))
     local st = state[frame]
@@ -164,6 +177,22 @@ function ns.CDMGlow.Sync(frame)
     end
 end
 
+-- before a restriction: a running proc gets Blizzard's alert back, or the next one in combat stays dark
+ns.CDHelpers.OnCDMLock(function()
+    if ns.CDHelpers.CDMLocked() then return end
+    for frame, st in pairs(state) do
+        if st.nativeAlert and not st.always then
+            local o = Override(frame)
+            if not (o and o.glow == "never") then
+                st.nativeAlert:SetAlpha(1)
+                st.nativeAlert = nil
+                if st.glowing then StopAll(frame); st.glowing = false end
+            end
+        end
+    end
+end)
+ns.CDHelpers.OnCDMUnlock(function() TUI:UpdateCDMGlow() end)
+
 function ns.CDMGlow.SetPreview(on)
     on = on and true or false
     if preview == on then return end
@@ -178,15 +207,21 @@ function TUI:UpdateCDMGlow()
         hooksecurefunc(ActionButtonSpellAlertManager, "ShowAlert", OnShowAlert)
         hooksecurefunc(ActionButtonSpellAlertManager, "HideAlert", OnHideAlert)
     end
+    if ns.CDHelpers.CDMLocked() then return end
     if g and g.enabled then
         for frame, st in pairs(state) do
-            if st.glowing or st.nativeAlert then
+            if st.proc or st.always then
                 local o = Override(frame)
                 if o and o.glow == "never" and not st.always then
                     if st.glowing then StopAll(frame); st.glowing = false end
+                    -- a proc that began while locked showed Blizzard's alert
+                    local alert = frame.SpellActivationAlert
+                    if alert and not st.nativeAlert then alert:SetAlpha(0); st.nativeAlert = alert end
                 else
                     ShowFX(frame, o)
                 end
+            elseif st.glowing or st.nativeAlert then
+                HideFX(frame)
             end
         end
     else

@@ -20,6 +20,61 @@ local function NotSecret(v)
 end
 H.NotSecret = NotSecret
 
+-- 12.2: CDM item frames refuse addon calls while cooldowns (rows) or auras (buffs) are secret
+local SOAR = Enum.ScriptObjectAccessRestriction
+local GATED = (SOAR and SOAR.DenyTaintedAccessWhenCooldownsAreSecret and C_Secrets
+    and C_Secrets.ShouldCooldownsBeSecret and C_Secrets.ShouldAurasBeSecret) and true or false
+local CDsSecret = GATED and C_Secrets.ShouldCooldownsBeSecret
+local AurasSecret = GATED and C_Secrets.ShouldAurasBeSecret
+local heldCD, heldAura = false, false
+H.SECRET_TAGS = (Enum.SecretTag ~= nil)
+
+-- aura: true = Buff Icons/Bars frames, false = Essential/Utility frames, nil = any of them
+function H.CDMLocked(aura)
+    if not GATED then return false end
+    if aura ~= true and CDsSecret() then heldCD = true; return true end
+    if aura ~= false and AurasSecret() then heldAura = true; return true end
+    return false
+end
+
+-- a Blizzard CDM item (our own buttons have no viewerFrame and are never locked)
+function H.FrameLocked(f)
+    if not GATED or not f then return false end
+    local v = f.viewerFrame
+    if not v then return false end
+    return H.CDMLocked(v == _G.BuffIconCooldownViewer or v == _G.BuffBarCooldownViewer)
+end
+
+-- 12.2: bars and desaturation take only secrets the game tagged as quantities (health, power)
+function H.BarTakes(v)
+    return not (H.SECRET_TAGS and issecretvalue and issecretvalue(v))
+end
+
+local unlockFns, lockFns = {}, {}
+-- work skipped while locked: run again once the frames take calls
+function H.OnCDMUnlock(fn) unlockFns[#unlockFns + 1] = fn end
+-- the last moment before a restriction starts: hand frames back to Blizzard
+function H.OnCDMLock(fn) lockFns[#lockFns + 1] = fn end
+if GATED then
+    local ACTIVATING = Enum.AddOnRestrictionState and Enum.AddOnRestrictionState.Activating
+    local CHAT = Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function(_, event, rtype, state)
+        if event == "ADDON_RESTRICTION_STATE_CHANGED" and state == ACTIVATING then
+            if rtype == CHAT then return end
+            for i = 1, #lockFns do lockFns[i]() end
+            return
+        end
+        local cd, aura = heldCD and not CDsSecret(), heldAura and not AurasSecret()
+        if not (cd or aura) then return end
+        if cd then heldCD = false end
+        if aura then heldAura = false end
+        for i = 1, #unlockFns do unlockFns[i]() end
+    end)
+end
+
 -- one engine call into a reused table instead of select(i, frame:GetChildren()) per index
 local function PackInto(out, ...)
     local n = select("#", ...)
@@ -86,6 +141,15 @@ local function ItemCooldownChanged(cd, active, start, dur)
 end
 H.ItemCooldownChanged = ItemCooldownChanged
 
+-- the curve's answer, or (12.2, where an untagged secret is refused) the cooldown's plain flags
+local function DesatFrom(icon, durObj, curve, cd)
+    local v = durObj and curve and type(durObj.EvaluateRemainingDuration) == "function"
+        and durObj:EvaluateRemainingDuration(curve, 0)
+    if v and H.BarTakes(v) then SetDesat(icon, v); return end
+    if not (v or cd) then SetDesat(icon, 0); return end
+    SetDesat(icon, (cd and (cd.isActive or cd.isEnabled == false) and not cd.isOnGCD) and 1 or 0)
+end
+
 local function SpellDesat(btn, id)
     local icon = btn.icon
     if not icon then return end
@@ -97,17 +161,11 @@ local function SpellDesat(btn, id)
         local cur = charges.currentCharges
         if not IsSecret(cur) then
             if (cur or 0) > 0 then SetDesat(icon, 0); return end
-            local chargeDur = C_Spell.GetSpellChargeDuration and C_Spell.GetSpellChargeDuration(id)
-            if chargeDur and curve and type(chargeDur.EvaluateRemainingDuration) == "function" then
-                SetDesat(icon, chargeDur:EvaluateRemainingDuration(curve, 0))
-            else SetDesat(icon, 0) end
+            DesatFrom(icon, C_Spell.GetSpellChargeDuration and C_Spell.GetSpellChargeDuration(id), curve, cd)
             return
         end
     end
-    local durObj = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id)
-    if durObj and curve and type(durObj.EvaluateRemainingDuration) == "function" then
-        SetDesat(icon, durObj:EvaluateRemainingDuration(curve, 0))
-    else SetDesat(icon, 0) end
+    DesatFrom(icon, C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id), curve, cd)
 end
 H.SpellDesat = SpellDesat
 

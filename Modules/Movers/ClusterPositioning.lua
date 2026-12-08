@@ -12,8 +12,11 @@ local MarkDirty
 local clusterProxy
 local kids = {}
 
+local lastCount = {}
 local function CountVisibleChildren(frame)
     if not frame then return 0 end
+    -- the row frames take no calls while cooldowns are secret: keep the last count
+    if ns.CDHelpers.CDMLocked(false) then return lastCount[frame] or 0 end
 
     local hiddenCheck = ns.CDMIcons and ns.CDMIcons.IsPassiveHidden
     local count = 0
@@ -24,6 +27,7 @@ local function CountVisibleChildren(frame)
         end
     end
 
+    lastCount[frame] = count
     return count
 end
 

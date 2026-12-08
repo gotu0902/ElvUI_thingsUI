@@ -1,5 +1,9 @@
 # Changelog
 ## 4.2.3
+### WoW 12.2
+- Blizzard now locks its Cooldown Manager icons and bars to addons in combat. thingsUI no longer throws errors there: what it changes on them (layout, Hide Aura Overlay, hidden duplicates, text, borders, glows) waits until combat ends, and procs show Blizzard's own glow meanwhile
+- Groups keep greying out spells on cooldown in combat, and the Charge Bar keeps counting charges (exact for spells with up to 2)
+- Damage meter bars stay full in combat (12.2 doesn't let addons size a bar from those numbers; the numbers still show), and Kick Tracker shows only the kicks it can name
 ### Performance
 - Groups redo their layout with about a tenth of the work (each tracked cast, totem or cooldown rule in combat), no longer when the raid roster changes, and for timers or totems only when a group shows one
 - Timers do nothing on cooldown updates when you have none, and standalone timers no longer re-place their icon on every cooldown change

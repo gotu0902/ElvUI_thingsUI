@@ -287,8 +287,15 @@ end
 -- Re-hung each feed, and fed again on the next tick: a fill that moved gets no layout of its own.
 local function FeedLayer(L)
     local gate, fill, clip = L.gate, L.fill, L.clip
-    gate:SetMinMaxValues(0, L.after)
-    gate:SetValue(L.before)
+    local H = ns.CDHelpers
+    if H.BarTakes(L.after) and H.BarTakes(L.before) then
+        gate:SetMinMaxValues(0, L.after)
+        gate:SetValue(L.before)
+    else
+        -- 12.2: a hidden count feeds no bar, so the layer stays shut (only named kicks show)
+        gate:SetMinMaxValues(0, 1)
+        gate:SetValue(1)
+    end
     clip:ClearAllPoints()
     clip:SetPoint("TOPLEFT", fill, "TOPRIGHT", 0, 0)
     clip:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT", 0, 0)

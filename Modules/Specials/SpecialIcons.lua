@@ -818,6 +818,8 @@ end
 
 -- the frame Blizzard draws the spell in now: same center, its cell size
 function SB.PlaceOver(iconKey, wrapper, db)
+    -- the rows take no calls while cooldowns are secret: the icon stays where it was
+    if ns.CDHelpers.CDMLocked(false) then return wrapper:GetWidth() or 36, wrapper:GetHeight() or 36 end
     local CI, child, row = ns.CDMIcons
     if CI and CI.ChildForSpell then child, row = CI.ChildForSpell(db.overSpell) end
     wrapper._overChild = child

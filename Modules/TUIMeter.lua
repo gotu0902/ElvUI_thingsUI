@@ -10,6 +10,18 @@ local MAX_ROWS = 60
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
 
+-- 12.2: a bar takes only secrets the game tagged as quantities; meter numbers fill it whole
+local function FillBar(bar, max, v)
+    local H = ns.CDHelpers
+    if H.BarTakes(max) and H.BarTakes(v) then
+        bar:SetMinMaxValues(0, max)
+        bar:SetValue(v)
+    else
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(1)
+    end
+end
+
 local function IsSelfSrc(src)
     if not src then return false end
     local own = src.isLocalPlayer
@@ -787,8 +799,7 @@ local function UpdateRow(win, i, rank, src, maxAmt, db)
         row.fill:SetMinMaxValues(0, 1)
         row.fill:SetValue(src._hpFrac)
     else
-        row.fill:SetMinMaxValues(0, maxAmt)
-        row.fill:SetValue(src.totalAmount or 0)
+        FillBar(row.fill, maxAmt, src.totalAmount or 0)
     end
 
     row.pos:SetText(db.showRank ~= false and (rank .. ".") or "")
@@ -1166,8 +1177,7 @@ ShowRowTooltip = function(win, row)
             end
             r.fill:SetStatusBarColor(rr, rg, rb)
             if top then
-                r.fill:SetMinMaxValues(0, top)
-                r.fill:SetValue(sp.totalAmount or 0)
+                FillBar(r.fill, top, sp.totalAmount or 0)
             else
                 r.fill:SetMinMaxValues(0, 1)
                 r.fill:SetValue(1)
@@ -1433,8 +1443,7 @@ RenderPopout = function()
             local c = db.barColor or {}
             row.fill:SetStatusBarColor(c.r or 0.35, c.g or 0.55, c.b or 0.8)
         end
-        row.fill:SetMinMaxValues(0, maxAmt)
-        row.fill:SetValue(sp.totalAmount or 0)
+        FillBar(row.fill, maxAmt, sp.totalAmount or 0)
         row.pos:SetText(rank .. ".")
         if nm then row.label:SetText(nm) else row.label:SetText("") end
         local perSec = sp.amountPerSecond

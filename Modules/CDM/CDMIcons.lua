@@ -12,6 +12,8 @@ local IsSecret      = H.IsSecret
 local NotSecret     = H.NotSecret
 local GetDesatCurve = H.GetDesatCurve
 local SetDesat      = H.SetDesat
+local Locked        = H.FrameLocked
+local CDMLocked     = H.CDMLocked
 
 local VIEWERS = {
     EssentialCooldownViewer = "essential",
@@ -44,12 +46,15 @@ local function StartPandemicGlow(child, cdm, o)
     local lib = GlowLib()
     if not lib then return end
     local h = child._tuiPandemicFX
+    local locked = Locked(child)
     if not h then
+        if locked then return end
         h = CreateFrame("Frame", nil, child)
         h:SetAllPoints(child)
         child._tuiPandemicFX = h
     end
-    h:SetFrameLevel(child:GetFrameLevel() + 5)
+    -- our holder takes calls while the frame is locked; its level is read before
+    if not locked then h:SetFrameLevel(child:GetFrameLevel() + 5) end
     -- a Spell Editor spell's own look and color win over Layout > Aura Overlay
     local fx = (o and o.pandemicFX) or cdm.pandemicFX or {}
     local style = fx.style or "pixel"
@@ -77,7 +82,7 @@ local function ClearPandemic(child)
     local o = M.SpellSettings and M.SpellSettings(child)
     local mode = (o and o.pandemicMode) or PandemicMode(cdm)
     -- the frame is pooled: always set it, another icon may have hidden it
-    p:SetAlpha(mode == "blizzard" and 1 or 0)
+    if not Locked(child) then p:SetAlpha(mode == "blizzard" and 1 or 0) end
     if mode == "custom" then StartPandemicGlow(child, cdm or {}, o) else StopPandemicGlow(child) end
 end
 
@@ -112,7 +117,8 @@ function M.ShownIn(child)
             if list[i] == child then return name end
         end
     end
-    local p = child:GetParent()
+    -- a CDM frame names its viewer in a field: no call into a frame that may be locked
+    local p = child.viewerFrame or child:GetParent()
     return p and p.GetName and p:GetName()
 end
 
@@ -295,7 +301,8 @@ end
 -- Spell Editor settings for a CDM frame, or nil
 function M.SpellSettings(child)
     local cdm = E.db.thingsUI.cdmIcons
-    local buff = child and child.GetParent and child:GetParent() == _G.BuffIconCooldownViewer
+    local p = child and (child.viewerFrame or (child.GetParent and child:GetParent()))
+    local buff = p == _G.BuffIconCooldownViewer
     local ps
     if cdm then
         if buff then ps = cdm.perBuff else ps = cdm.perSpell end
@@ -321,6 +328,7 @@ local iconStamped = setmetatable({}, { __mode = "k" })
 
 function M.ApplyCustomIcon(child, fromHook)
     if not (anyCustomIcon or iconStamped[child]) then return end
+    if Locked(child) then return end
     local tex = child.Icon
     if not (tex and tex.SetTexture) then return end
     if not iconHooked[child] and child.RefreshSpellTexture then
@@ -373,10 +381,15 @@ end
 local function RebuildPassiveCache()
     local inCombat = InCombatLockdown()
     passiveDirty = inCombat
+    local lockRows, lockBuffs = CDMLocked(false), CDMLocked(true)
+    if lockRows or lockBuffs then passiveDirty = true end
+    if lockRows and lockBuffs then return end
     if not inCombat then
         for c, want in pairs(pendingMouse) do
-            pendingMouse[c] = nil
-            if c.EnableMouse then c:EnableMouse(want) end
+            if not Locked(c) then
+                pendingMouse[c] = nil
+                if c.EnableMouse then c:EnableMouse(want) end
+            end
         end
     end
     local changed = false
@@ -404,7 +417,7 @@ local function RebuildPassiveCache()
         local viewer = _G[name]
         local vdb = GetViewerDB(name)
         local isBuff = VIEWERS[name] == "buffIcon"
-        if viewer and vdb then
+        if viewer and vdb and not (isBuff and lockBuffs) and not (not isBuff and lockRows) then
             local wantHide = vdb.hidePassive and C_Spell and C_Spell.IsSpellPassive
             local kids = { viewer:GetChildren() }
             for i = 1, #kids do
@@ -718,6 +731,7 @@ end
 -- the Essential/Utility frame showing a spell now, and the row it shows in
 local spellKids = {}
 function M.ChildForSpell(spellID)
+    if CDMLocked(false) then return nil end
     for _, name in ipairs(ROW_VIEWERS) do
         local v = _G[name]
         if v then
@@ -792,6 +806,12 @@ local function ReapplyChildAnchor(child)
     if applyingChild[child] then return end
 
     if ns.yoinkedBars and ns.yoinkedBars[child] then return end
+    -- Blizzard placed a locked frame: laid out again once it takes calls
+    if Locked(child) then
+        local viewer = child._tuiViewer
+        if viewer then viewer._tuiLayoutSig = nil end
+        return
+    end
     local a = child._tuiAnchor
     if not a or not a.relative then
         local viewer = child._tuiViewer
@@ -821,6 +841,7 @@ local applyingOverlay = {}
 local function OverlayEligible(child)
     if not child then return false end
     if ns.yoinkedBars and ns.yoinkedBars[child] then return false end
+    if Locked(child) then return false end
     local v = child._tuiViewer
     if not v or (v ~= _G.EssentialCooldownViewer and v ~= _G.UtilityCooldownViewer) then return false end
     local info = child.cooldownInfo
@@ -1114,7 +1135,7 @@ end
 local function OnIconDesat(icon, kind, v)
     if lookGuard then return end
     baseDesat[icon], baseKind[icon] = v, kind
-    if lookDesat[icon] then GuardedDesat(icon, "num", 1) end
+    if lookDesat[icon] and not CDMLocked(false) then GuardedDesat(icon, "num", 1) end
 end
 
 local function EnsureLookHooks(child)
@@ -1134,8 +1155,8 @@ end
 -- fromColor: Blizzard has just painted its own tint
 function M.ApplyCastLookChild(child, fromColor)
     local icon = child.Icon
-    if not icon then return end
-    local p = child:GetParent()
+    if not icon or Locked(child) then return end
+    local p = child.viewerFrame or child:GetParent()
     local row = p == _G.EssentialCooldownViewer or p == _G.UtilityCooldownViewer
     local sid, base = M.ChildSpell(child)
     local look = row and anyCastLook and (H.CastLook(sid) or H.CastLook(base)) or nil
@@ -1209,9 +1230,9 @@ local swipeHooked = setmetatable({}, { __mode = "k" })
 
 local function StyleAuraSwipe(child)
     local cd = child.Cooldown
-    if not cd or applyingOverlay[cd] then return end
+    if not cd or applyingOverlay[cd] or Locked(child) then return end
     -- a buff icon is always its aura; its direction is the layout pass's (Invert Swipe)
-    local buff = child:GetParent() == _G.BuffIconCooldownViewer
+    local buff = (child.viewerFrame or child:GetParent()) == _G.BuffIconCooldownViewer
     local consts = _G.CooldownViewerConstants
     local aura = buff or (consts and child.cooldownSwipeColor == consts.ITEM_AURA_COLOR)
     -- the common plain-cooldown repaint: nothing to do unless we reversed it before
@@ -1278,7 +1299,7 @@ local function EnsureChargeHook(child)
     if not cd or chargeHooked[cd] or not cd.SetDrawSwipe then return end
     chargeHooked[cd] = true
     hooksecurefunc(cd, "SetDrawSwipe", function(_, show)
-        if show or forcingSwipe[cd] or applyingOverlay[cd] then return end
+        if show or forcingSwipe[cd] or applyingOverlay[cd] or Locked(child) then return end
         if not HasCharges(child) or not WantsChargeSwipe(child) then return end
         forcingSwipe[cd] = true
         cd:SetDrawSwipe(true)
@@ -1345,7 +1366,7 @@ local function HookChild(child, viewer)
         db._tuiAuraHooked = true
         hooksecurefunc(db, "UpdateFromAuraData", function(self)
             local cdm = E.db.thingsUI and E.db.thingsUI.cdmIcons
-            if cdm and cdm.hideAuraBorder then self:SetAlpha(0) end
+            if cdm and cdm.hideAuraBorder and not Locked(child) then self:SetAlpha(0) end
         end)
     end
 
@@ -1540,6 +1561,7 @@ end
 LayoutViewer = function(viewer)
 
     if cdmRebuilding then return end
+    if CDMLocked(VIEWERS[viewer:GetName()] == "buffIcon") then viewer._tuiLayoutSig = nil; return end
     -- Edit Mode: step aside only while the viewers can be dragged (lock off)
     local emm = _G.EditModeManagerFrame
     if emm and emm:IsShown() and not (ns.EditModeLock and ns.EditModeLock.IsLocked()) then return end
@@ -1992,8 +2014,11 @@ local function HookViewer(name)
             childAuraOn[itemFrame] = nil
             ClearPandemic(itemFrame)
             StopOverrideGlow(itemFrame)
-            ApplyPassiveState(itemFrame, false)
-            passiveMouse[itemFrame] = nil
+            -- a locked frame keeps its hide until the rebuild after the lock
+            if not Locked(itemFrame) then
+                ApplyPassiveState(itemFrame, false)
+                passiveMouse[itemFrame] = nil
+            end
             self._tuiLayoutSig = nil
             rehideDue = true
             QueueLayout(self)
@@ -2111,6 +2136,13 @@ function M.RefreshAll()
     M.Invalidate()
     M.RefreshAllSoft()
 end
+
+-- what the lock held back: pandemic, can't-cast look, then a full layout pass
+H.OnCDMUnlock(function()
+    M.ClearPandemicAll()
+    if anyCastLook then EachRowChild(M.ApplyCastLookChild) end
+    M.RefreshAll()
+end)
 
 function TUI:UpdateCDMIcons()
     M.RefreshSpellRules()

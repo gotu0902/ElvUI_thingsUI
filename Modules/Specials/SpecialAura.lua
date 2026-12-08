@@ -261,8 +261,9 @@ local function CDMState(map, name)
                 local a = c.auraInstanceID
                 local hasAura = (issecretvalue and issecretvalue(a)) or a ~= nil
                 local t = c.totemData
+                local vis = ns.CDHelpers.FrameLocked(c) and "locked" or (c:IsShown() and "shown" or "hidden")
                 print(("  CDM %s %s: %s, aura %s, totem %s"):format(name:gsub("CooldownViewer", ""), tostring(s or o),
-                    c:IsShown() and "shown" or "hidden", hasAura and Say(c.auraSpellID) or "none",
+                    vis, hasAura and Say(c.auraSpellID) or "none",
                     t and ("slot " .. Say(t.slot) .. " dur " .. Say(t.duration)) or "none"))
             end
         end
